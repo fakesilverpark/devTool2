@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>기능 추가</title>
+<style>
+:root{--g:#E9EDF1;--s:#fff;--i:#17202B;--l:#C9D1DA;--a:#1F4FD8;--on:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--g:#10151B;--s:#18202A;--i:#E7ECF1;--l:#2D3946;--a:#7FA2FF;--on:#0B1220}}
+body{margin:0;padding:2.5rem 1rem;background:var(--g);color:var(--i);font:15px/1.6 "Malgun Gothic",system-ui,sans-serif}
+main{max-width:34rem;margin:auto}h1{font-size:1.4rem;margin:0 0 .4rem}
+#drop{display:block;margin-top:1.25rem;padding:2rem 1rem;border:2px dashed var(--l);border-radius:10px;background:var(--s);text-align:center;cursor:pointer}
+#drop.on{border-color:var(--a)}input{display:block;margin:.8rem auto 0;max-width:100%}
+#msg{white-space:pre-line}
+#down{display:inline-block;padding:.55rem 1.1rem;border-radius:6px;background:var(--a);color:var(--on);font-weight:600;text-decoration:none}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>index.html에 기능 추가</h1>
+<p>파일에 저장, 기능 숨기기, 공룡 게임 기록 초기화를 넣은 새 파일을 만들어요. 고른 원본은 바뀌지 않아요.</p>
+<label id="drop">지금 쓰는 index.html을 고르거나 여기에 끌어 놓으세요<input type="file" id="file" accept=".html,.htm"></label>
+<p id="msg" role="status"></p>
+<a id="down" hidden>새 파일 내려받기</a>
+</main>
+<script>
+const OPS=[["데이터 칸", "\u003cscript>\n(() => {\n'use strict';", "\u003cscript id=\"fx-data\" type=\"application/json\">{\"saved\":false,\"marks\":[],\"hidden\":[],\"ls\":{}}\u003c/script>\n\u003cscript>\n(() => {\n'use strict';", ""], ["파일 연결 버튼", "aria-haspopup=\"dialog\">기능 안내\u003c/button>", "aria-haspopup=\"dialog\">기능 안내\u003c/button>\n    \u003cbutton class=\"guide-btn\" id=\"save\" type=\"button\">파일 연결\u003c/button>\n    \u003cinput type=\"file\" id=\"pick\" accept=\".html,.htm\" hidden>", ""], ["숨긴 기능 자리", "\u003cul class=\"cards\" id=\"cards\">\u003c/ul>", "\u003cul class=\"cards\" id=\"cards\">\u003c/ul>\n        \u003cdiv id=\"hiddenBox\">\u003c/div>", ""], ["아이콘", "  ext: '\u003cpath", "  off: '\u003cpath d=\"M4 4l16 16M9.5 5.8A9 9 0 0 1 12 5.5c6 0 9 6.500 9 6.500a13 13 0 0 1-2.500 3.3M6.500 7.3C4.2 9 3 12 3 12s3 6.500 9 6.500a9 9 0 0 0 3.500-.7\"/>',\n  ext: '\u003cpath", ""], ["저장·숨기기 코드", "// ───────── 즐겨찾기 ─────────\nlet marks = (() => { try { const a = JSON.parse(localStorage.getItem('fx.marks') || '[]'); return Array.isArray(a) ? a.filter(k => byKey[k]) : []; } catch (e) { return []; } })();\nconst saveMarks = () => { try { localStorage.setItem('fx.marks', JSON.stringify(marks)); } catch (e) {} };\n\n", "// ───────── 파일에 저장 (브라우저 저장소 대신) ─────────\nconst DATA = Object.assign({ saved: false, marks: [], hidden: [], ls: {} }, JSON.parse($('fx-data').textContent));\nif (!DATA.saved) {   // 처음 한 번: 예전에 브라우저에 남긴 기록을 가져와요\n  try {\n    DATA.marks = JSON.parse(localStorage.getItem('fx.marks') || '[]');\n    ['fx.qb', 'fx.qb.db', 'dinohi', 'dinoch', 'dinoun'].forEach(k => { const v = localStorage.getItem(k); if (v !== null) DATA.ls[k] = v; });\n  } catch (e) {}\n}\nlet fileH = null, saveT, queue = Promise.resolve();\nlet dirty = !DATA.saved && (DATA.marks.length > 0 || Object.keys(DATA.ls).length > 0);\nconst paint = () => { $('save').textContent = dirty ? '● 저장 안 됨' : fileH ? '✓ 파일에 저장됨' : '파일 연결'; };\n// 파일에서 데이터 칸만 바꾼 글을 만든다\nfunction inject(text) {\n  const re = new RegExp('(\\\\x3Cscript id=\"fx-data\" type=\"application/json\">)[\\\\s\\\\S]*?(\\\\x3C/script>)');\n  if (!re.test(text)) throw new Error('이 앱의 원본 파일이 아니에요');\n  const json = JSON.stringify({ ...DATA, saved: true }).replace(/\u003c/g, '\\\\u003c');\n  return text.replace(re, (m, a, b) => a + json + b);\n}\nfunction flush() {\n  queue = queue.then(async () => {\n    if (!fileH) return;\n    const next = inject(await (await fileH.getFile()).text());\n    dirty = false;\n    const w = await fileH.createWritable();\n    await w.write(next);\n    await w.close();\n    paint();\n  }).catch(e => { dirty = true; fileH = null; paint(); toast('저장하지 못했어요 · ' + e.message); });\n}\nfunction changed() { dirty = true; paint(); clearTimeout(saveT); if (fileH) saveT = setTimeout(flush, 400); }\n$('save').onclick = async () => {\n  if (!window.showOpenFilePicker) { $('pick').click(); return; }\n  try {\n    if (!fileH) {\n      const [p] = await showOpenFilePicker({ types: [{ description: '지금 열어 둔 파일', accept: { 'text/html': ['.html', '.htm'] } }] });\n      const here = decodeURIComponent(location.pathname.split('/').pop());\n      if (location.protocol === 'file:' && p.name !== here) { toast('지금 열어 둔 ' + here + ' 파일을 골라 주세요'); return; }\n      if (await p.requestPermission({ mode: 'readwrite' }) !== 'granted') return;\n      fileH = p;\n    }\n    flush();\n  } catch (e) { if (e.name !== 'AbortError') toast('저장하지 못했어요 · ' + e.message); }\n};\n// 파일에 바로 쓸 수 없는 브라우저: 원본을 고르면 기록을 넣은 새 파일을 내려받아요\n$('pick').onchange = async ev => {\n  const file = ev.target.files[0];\n  if (!file) return;\n  try {\n    h('a', { href: URL.createObjectURL(new Blob([inject(await file.text())], { type: 'text/html' })), download: file.name }).click();\n    dirty = false; paint(); toast('내려받은 파일로 원본을 덮어써 주세요');\n  } catch (e) { toast(e.message); }\n  ev.target.value = '';\n};\naddEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });\npaint();\n// 안쪽 화면(기능·게임)의 localStorage를 파일 데이터로 바꿔치기한다\nfunction shim(init) {\n  var m = Object.assign({}, init);\n  var send = function (k, v) { parent.postMessage({ fx: 'set', k: k, v: v }, '*'); };\n  Object.defineProperty(window, 'localStorage', { configurable: true, value: {\n    getItem: function (k) { return k in m ? m[k] : null; },\n    setItem: function (k, v) { m[k] = String(v); send(k, m[k]); },\n    removeItem: function (k) { delete m[k]; send(k, null); }\n  } });\n  addEventListener('message', function (e) { var d = e.data; if (e.source === parent && d && d.fx === 'sync') { if (d.v === null) delete m[d.k]; else m[d.k] = d.v; } });\n}\nconst shimTag = () => '\u003cscript>(' + shim.toString() + ')(' + JSON.stringify(DATA.ls).replace(/\u003c/g, '\\\\u003c') + ');\u003c\\/script>';\n\n// ───────── 즐겨찾기 ─────────\nlet marks = DATA.marks.filter(k => byKey[k]);\nconst saveMarks = () => { DATA.marks = marks; changed(); };\n\n// ───────── 기능 숨기기 ─────────\nlet showHidden = false;\nfunction renderCards() {\n  const off = TOOLS.filter(t => DATA.hidden.includes(t.key));\n  $('cards').replaceChildren(...TOOLS.filter(t => !off.includes(t)).map(makeCard));\n  if (!off.length) showHidden = false;\n  $('hiddenBox').replaceChildren(...(off.length ? [\n    h('p', { className: 'tip' }, pill(showHidden ? '숨긴 기능 접기' : '숨긴 기능 ' + off.length + '개 보기', () => { showHidden = !showHidden; renderCards(); })),\n    ...(showHidden ? [h('ul', { className: 'cards' }, ...off.map(makeCard))] : [])] : []));\n  if (cur) syncStars();\n}\nfunction toggleHide(key) {\n  const on = !DATA.hidden.includes(key);\n  DATA.hidden = on ? [...DATA.hidden, key] : DATA.hidden.filter(k => k !== key);\n  renderCards(); renderMarks(); changed();\n  toast(byKey[key].name + (on ? ' 기능을 숨겼어요' : ' 기능을 다시 보이게 했어요'));\n}\n\n", ""], ["기능 화면 저장", "const head = '\u003cstyle>.tabs", "const head = shimTag() + '\u003cstyle>.tabs", ""], ["게임 화면 저장", "const head = '\u003cscript>' + (theme", "const head = shimTag() + '\u003cscript>' + (theme", "g"], ["저장 메시지 처리", "  else if (d.fx === 'address') addr.focus();\n", "  else if (d.fx === 'address') addr.focus();\n  else if (d.fx === 'set') {\n    const old = d.k in DATA.ls ? DATA.ls[d.k] : null;\n    if (old === d.v) return;\n    if (d.v === null) delete DATA.ls[d.k]; else DATA.ls[d.k] = d.v;\n    [...framesEl.children].forEach(x => { if (x !== f) x.contentWindow.postMessage({ fx: 'sync', k: d.k, v: d.v }, '*'); });\n    if (!(old === null && (d.v === 'dino' || d.v === 'o'))) changed();   // 처음 기본값은 변경으로 치지 않아요\n  }\n", ""], ["즐겨찾기 줄", "if (!marks.length) {", "const shown = marks.filter(k => !DATA.hidden.includes(k));\n  if (!shown.length) {", ""], ["즐겨찾기 목록", "box.replaceChildren(...marks.map(k => {", "box.replaceChildren(...shown.map(k => {", ""], ["주소창 목록", "sugg = TOOLS.map(p => ({ p, via: '' }))", "sugg = TOOLS.filter(p => !DATA.hidden.includes(p.key)).map(p => ({ p, via: '' }))", ""], ["숨기기 버튼", "return h('li', { className: 'card' }, main, h('div', { className: 'card-tools' }, star, nt));", "const off = DATA.hidden.includes(t.key);\n  const hb = h('button', { className: 'tool-btn', type: 'button', title: off ? '다시 보이기' : '이 기능 숨기기' }, off ? '↺' : ico('off', 16));\n  hb.setAttribute('aria-label', t.name + (off ? ' 다시 보이기' : ' 숨기기'));\n  hb.onclick = () => toggleHide(t.key);\n  return h('li', { className: 'card' }, main, h('div', { className: 'card-tools' }, star, nt, hb));", ""], ["시작 코드", "$('cards').replaceChildren(...TOOLS.map(makeCard));\nrenderMarks();", "renderCards();\nrenderMarks();", ""], ["게임 초기화 버튼", "  try { window.focus(); } catch (err) {}      // 열자마자 스페이스로 시작할 수 있게\n", "  try { window.focus(); } catch (err) {}      // 열자마자 스페이스로 시작할 수 있게\n  var b = document.createElement('button'), wait = 0;\n  b.textContent = '기록 초기화';\n  b.onclick = function () {\n    b.blur();\n    if (!wait) { b.textContent = '한 번 더 누르면 초기화'; wait = setTimeout(function () { wait = 0; b.textContent = '기록 초기화'; }, 3000); return; }\n    clearTimeout(wait); wait = 0; b.textContent = '기록 초기화';\n    hi = 0; un.clear(); reset(); started = false; pick('dino'); closeDex();\n    localStorage.removeItem('dinohi'); localStorage.removeItem('dinoun');\n  };\n  document.querySelector('.bar').appendChild(b);\n", "g"], ["안내 문구", "이 브라우저에 저장돼요.", "오른쪽 위 ‘파일 연결’을 누르면 파일에 저장돼요.", "o"]];
+function patch(src){
+  const crlf=src.includes('\r\n');
+  let s=src.replace(/\r\n/g,'\n');
+  if(s.includes('<script id="fx-data"'))throw new Error('이미 이 기능이 들어 있는 파일이에요. 그대로 쓰면 돼요.');
+  const game=s.includes('const GAME_SRC'),missing=[];
+  for(const [label,a,b,kind] of OPS){
+    if(kind==='g'&&!game)continue;
+    if(s.split(a).length!==2){if(kind!=='o')missing.push(label);continue;}
+    s=s.replace(a,()=>b);
+  }
+  if(missing.length)throw new Error('이 파일에는 적용하지 못했어요. 형식 변환기가 아니거나 해당 부분이 달라요.\n맞지 않는 곳: '+missing.join(', '));
+  const m=s.match(/version: '(\d+)\.(\d+)\.\d+'/);
+  if(m){
+    const d=new Date(),p=n=>String(n).padStart(2,'0'),day=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),v=m[1]+'.'+(+m[2]+1)+'.0';
+    s=s.replace(m[0],"version: '"+v+"'").replace(/updated: '[\d-]+'/,"updated: '"+day+"'")
+      .replace(/(현재 버전\s*: v)[\d.]+/,(x,a)=>a+v).replace(/(업데이트\s*: )[\d-]+/,(x,a)=>a+day)
+      .replace('[변경 내역]  최신이 위\n',x=>x+'   v'+v+'  '+day+'\n     - 파일에 저장 / 기능 숨기기 / 공룡 게임 기록 초기화 추가\n');
+  }
+  return crlf?s.replace(/\n/g,'\r\n'):s;
+}
+//UI
+const $=id=>document.getElementById(id);
+async function run(f){
+  if(!f)return;
+  $('down').hidden=true;
+  try{
+    const out=patch(await f.text());
+    if($('down').href)URL.revokeObjectURL($('down').href);
+    $('down').href=URL.createObjectURL(new Blob([out],{type:'text/html'}));
+    $('down').download=f.name;$('down').hidden=false;
+    $('msg').textContent='기능을 넣었어요. 새 파일을 내려받아 원본 대신 쓰세요. 원본은 백업으로 남겨 두세요.';
+  }catch(e){$('msg').textContent=e.message;}
+}
+$('file').onchange=e=>{run(e.target.files[0]);e.target.value='';};
+for(const t of['dragover','drop','dragleave'])addEventListener(t,e=>{e.preventDefault();$('drop').classList.toggle('on',t==='dragover');if(t==='drop')run(e.dataTransfer.files[0]);});
+</script></body></html>
